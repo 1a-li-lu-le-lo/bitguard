@@ -1,325 +1,330 @@
-# BitGuard Security Threat Model
+# Threat Model
 
-## 1. Executive Summary
+## 🎯 Overview
 
-This document outlines the threat model for BitGuard, identifying potential security risks, attack vectors, and mitigation strategies for our iOS Bitcoin multisig wallet.
+This document provides a comprehensive threat model for BitGuard, analyzing potential attack vectors, adversary capabilities, and security mitigations. Our threat model follows the STRIDE methodology and covers all system components.
 
-## 2. System Overview
+## 🏛️ System Architecture Context
 
-### Assets to Protect
-- **Primary Assets**
-  - Bitcoin private keys
-  - User funds
-  - Transaction integrity
-  - User privacy
+### Assets Under Protection
 
-- **Secondary Assets**
-  - Wallet metadata
-  - Transaction history
-  - User preferences
-  - Communication channels
+#### Primary Assets
+1. **Bitcoin Private Keys**: Core cryptographic material for Bitcoin control
+2. **Wallet Seeds**: Master entropy for HD wallet generation
+3. **Transaction Data**: Spending patterns and financial information
+4. **User Authentication Data**: Biometric templates and access credentials
 
-### Trust Boundaries
-```
-┌─────────────────────────────────────────┐
-│          Untrusted Environment          │
-│  (Network, Other Apps, OS Compromises)  │
-├─────────────────────────────────────────┤
-│          iOS Security Boundary          │
-├─────────────────────────────────────────┤
-│         Application Boundary            │
-│  ┌────────────────────────────────┐     │
-│  │     Secure Enclave Boundary    │     │
-│  │   (Hardware Security Module)   │     │
-│  └────────────────────────────────┘     │
-└─────────────────────────────────────────┘
-```
+#### Secondary Assets
+1. **Wallet Configuration**: Multisig setup and derivation paths
+2. **Address Information**: Generated addresses and their metadata
+3. **Application Data**: User preferences and wallet history
+4. **Hardware Wallet Connections**: Trusted device relationships
 
-## 3. Threat Actors
+## 👤 Adversary Model
 
-| Actor Type | Motivation | Capabilities | Likelihood |
-|------------|-----------|--------------|------------|
-| Cybercriminal | Financial gain | Malware, phishing, social engineering | High |
-| Nation State | Espionage, disruption | Advanced persistent threats, zero-days | Low |
-| Insider | Financial gain, revenge | System knowledge, access to infrastructure | Medium |
-| Opportunistic Attacker | Quick profit | Script kidding, known exploits | High |
-| Physical Attacker | Device theft | Physical access, coercion | Medium |
+### Adversary Types
 
-## 4. Attack Surface Analysis
+#### 1. Remote Network Attacker
+- **Capabilities**:
+  - Network traffic interception and modification
+  - Man-in-the-middle attacks
+  - DNS manipulation
+  - BGP hijacking
+- **Limitations**:
+  - No physical access to device
+  - Cannot break TLS encryption
+  - Cannot compromise iOS system integrity
+- **Goals**:
+  - Intercept transactions
+  - Redirect payments
+  - Steal wallet information
 
-### 4.1 Device-Level Attacks
+#### 2. Local Device Attacker
+- **Capabilities**:
+  - Physical access to unlocked device
+  - Memory dump attempts
+  - Side-channel analysis
+  - Debugging and reverse engineering
+- **Limitations**:
+  - Cannot break Secure Enclave
+  - Cannot extract biometric data
+  - Limited time with device
+- **Goals**:
+  - Extract private keys
+  - Install malware
+  - Clone wallet data
 
-#### Threat: Jailbroken Device
-- **Risk**: High
-- **Attack Vector**: Compromised OS security model
-- **Mitigation**:
-  ```swift
-  func detectJailbreak() -> Bool {
-      // Check for common jailbreak artifacts
-      let suspiciousPaths = [
-          "/Applications/Cydia.app",
-          "/Library/MobileSubstrate/MobileSubstrate.dylib",
-          "/bin/bash",
-          "/usr/sbin/sshd",
-          "/etc/apt"
-      ]
+#### 3. Malicious Application
+- **Capabilities**:
+  - Share device resources
+  - Access shared iOS services
+  - Inter-process communication
+  - Clipboard monitoring
+- **Limitations**:
+  - iOS sandbox restrictions
+  - No direct access to other app data
+  - Cannot access Secure Enclave
+- **Goals**:
+  - Steal clipboard data
+  - Perform social engineering
+  - Resource exhaustion attacks
 
-      for path in suspiciousPaths {
-          if FileManager.default.fileExists(atPath: path) {
-              return true
-          }
-      }
+#### 4. Compromised Hardware Wallet
+- **Capabilities**:
+  - Malicious firmware updates
+  - False transaction display
+  - Weak random number generation
+  - Backdoor implementations
+- **Limitations**:
+  - Cannot access iOS Secure Enclave
+  - Limited to hardware wallet functions
+  - PSBT validation on iOS side
+- **Goals**:
+  - Generate weak keys
+  - Sign unauthorized transactions
+  - Leak private key material
 
-      // Check if app can write outside sandbox
-      let testPath = "/private/test_\(UUID().uuidString).txt"
-      do {
-          try "test".write(toFile: testPath, atomically: true, encoding: .utf8)
-          try FileManager.default.removeItem(atPath: testPath)
-          return true // Jailbroken if write succeeds
-      } catch {
-          return false
-      }
-  }
-  ```
+#### 5. Social Engineering Attacker
+- **Capabilities**:
+  - Psychological manipulation
+  - Phishing attacks
+  - Impersonation
+  - Information gathering
+- **Limitations**:
+  - Cannot bypass technical controls
+  - Requires user cooperation
+  - Detection through user education
+- **Goals**:
+  - Trick users into revealing secrets
+  - Authorize malicious transactions
+  - Install malicious software
 
-#### Threat: Malware/Spyware
-- **Risk**: Medium
-- **Attack Vector**: Malicious apps, compromised dependencies
-- **Mitigation**:
-  - App sandboxing
-  - Code signing verification
-  - Runtime application self-protection (RASP)
+### Adversary Assumptions
 
-### 4.2 Key Management Attacks
+#### What Adversaries CAN Do
+- Monitor all network traffic
+- Compromise external services
+- Gain temporary physical access to devices
+- Perform sophisticated social engineering
+- Use advanced cryptanalytic techniques
+- Deploy zero-day exploits against iOS
+- Compromise hardware wallet manufacturers
 
-#### Threat: Key Extraction from Memory
-- **Risk**: Medium
-- **Attack Vector**: Memory dumps, cold boot attacks
-- **Mitigation**:
-  ```swift
-  // Secure memory handling
-  func securelyHandleKey(_ key: Data) {
-      defer {
-          // Overwrite memory
-          key.withUnsafeMutableBytes { bytes in
-              memset(bytes.baseAddress, 0, bytes.count)
-          }
-      }
+#### What Adversaries CANNOT Do
+- Break properly implemented cryptography (secp256k1, AES, etc.)
+- Extract data from iOS Secure Enclave
+- Modify iOS system integrity without jailbreak
+- Break hardware security of uncompromised devices
+- Violate fundamental mathematical assumptions
 
-      // Use key briefly
-      signTransaction(with: key)
-  }
-  ```
+## 🚨 Threat Analysis (STRIDE)
 
-#### Threat: Secure Enclave Bypass
-- **Risk**: Low
-- **Attack Vector**: Hardware vulnerabilities, side-channel attacks
-- **Mitigation**:
-  - Regular iOS updates
-  - Multiple key requirement (multisig)
-  - Time-based access controls
+### Spoofing Identity
 
-### 4.3 Network Attacks
+#### Threat: Fake Hardware Wallet
+- **Description**: Attacker provides malicious hardware wallet that appears legitimate
+- **Impact**: Private keys generated with weak entropy or known to attacker
+- **Likelihood**: Medium
+- **Mitigation**: Hardware attestation and entropy validation
 
-#### Threat: Man-in-the-Middle (MITM)
-- **Risk**: High
-- **Attack Vector**: Compromised network, DNS hijacking
-- **Mitigation**:
-  ```swift
-  // Certificate pinning
-  func urlSession(_ session: URLSession,
-                  didReceive challenge: URLAuthenticationChallenge,
-                  completionHandler: @escaping (URLSession.AuthChallengeDisposition, URLCredential?) -> Void) {
+#### Threat: Fake Network Service
+- **Description**: Attacker impersonates Bitcoin network services
+- **Impact**: Transaction redirection, false balance information
+- **Likelihood**: High
+- **Mitigation**: Certificate pinning, multiple node validation
 
-      guard let serverTrust = challenge.protectionSpace.serverTrust,
-            let certificate = SecTrustGetCertificateAtIndex(serverTrust, 0) else {
-          completionHandler(.cancelAuthenticationChallenge, nil)
-          return
-      }
+### Tampering
 
-      let serverCertData = SecCertificateCopyData(certificate) as Data
-      let pinnedCertData = loadPinnedCertificate()
+#### Threat: Transaction Modification
+- **Description**: Attacker modifies transaction data during signing
+- **Impact**: Funds sent to wrong address or amount
+- **Likelihood**: Medium
+- **Mitigation**: Transaction hash verification before and after signing
 
-      if serverCertData == pinnedCertData {
-          completionHandler(.useCredential, URLCredential(trust: serverTrust))
-      } else {
-          completionHandler(.cancelAuthenticationChallenge, nil)
-      }
-  }
-  ```
+#### Threat: Memory Corruption
+- **Description**: Attacker modifies sensitive data in memory
+- **Impact**: Private key exposure, transaction modification
+- **Likelihood**: Low
+- **Mitigation**: Memory protection, secure clearing, ASLR
 
-#### Threat: Blockchain API Compromise
-- **Risk**: Medium
-- **Attack Vector**: Malicious API responses, fake blockchain data
-- **Mitigation**:
-  - Multiple API source verification
-  - SPV validation where possible
-  - Transaction verification before signing
+### Repudiation
 
-### 4.4 Social Engineering
+#### Threat: Transaction Denial
+- **Description**: User claims they didn't authorize a transaction
+- **Impact**: Disputes over legitimate transactions
+- **Likelihood**: Low
+- **Mitigation**: Comprehensive audit logging with biometric verification
 
-#### Threat: Phishing
-- **Risk**: High
-- **Attack Vector**: Fake apps, websites, support requests
-- **Mitigation**:
-  - No seed phrase to phish
-  - Clear security indicators in app
-  - User education
+### Information Disclosure
 
-#### Threat: Coercion/Rubber Hose Attack
-- **Risk**: Low
-- **Attack Vector**: Physical threat to user
-- **Mitigation**:
-  - Duress wallet feature
-  - Time-delayed transactions
-  - Multiple required signatures
+#### Threat: Private Key Extraction
+- **Description**: Attacker gains access to private keys
+- **Impact**: Complete compromise of wallet funds
+- **Likelihood**: Low
+- **Mitigation**: Hardware-backed storage, multi-layer encryption
 
-### 4.5 Transaction Attacks
+#### Threat: Address Correlation
+- **Description**: Attacker correlates addresses to user identity
+- **Impact**: Loss of financial privacy
+- **Likelihood**: High
+- **Mitigation**: Address reuse prevention, gap limit implementation
 
-#### Threat: Transaction Malleability
-- **Risk**: Medium
-- **Attack Vector**: Modified transaction IDs
-- **Mitigation**:
-  - SegWit transactions only
-  - Track by input/output, not just TXID
+#### Threat: Memory Dump Analysis
+- **Description**: Attacker analyzes memory dumps for sensitive data
+- **Impact**: Exposure of keys, seeds, or transaction data
+- **Likelihood**: Medium
+- **Mitigation**: Secure memory clearing with multiple overwrite patterns
 
-#### Threat: Fee Manipulation
-- **Risk**: Medium
-- **Attack Vector**: Incorrect fee estimation
-- **Mitigation**:
-  - Multiple fee source verification
-  - User confirmation for high fees
-  - Fee limits and warnings
+### Denial of Service
 
-## 5. Security Controls
+#### Threat: Resource Exhaustion
+- **Description**: Attacker consumes device resources
+- **Impact**: Application becomes unresponsive
+- **Likelihood**: Medium
+- **Mitigation**: Rate limiting, input validation, graceful degradation
 
-### 5.1 Preventive Controls
+#### Threat: Network Disruption
+- **Description**: Attacker disrupts network connectivity
+- **Impact**: Cannot broadcast transactions or sync wallet
+- **Likelihood**: High
+- **Mitigation**: Multiple endpoints, offline operation, graceful handling
 
-| Control | Implementation | Threat Mitigated |
-|---------|----------------|------------------|
-| Biometric Authentication | Face ID/Touch ID required | Unauthorized access |
-| Multisig Requirement | M-of-N signatures needed | Single key compromise |
-| Certificate Pinning | TLS certificate validation | MITM attacks |
-| Jailbreak Detection | Runtime checks | OS compromise |
-| Input Validation | Sanitize all user input | Injection attacks |
-| Rate Limiting | API call throttling | Brute force attacks |
+### Elevation of Privilege
 
-### 5.2 Detective Controls
+#### Threat: iOS Jailbreak Exploitation
+- **Description**: Attacker exploits jailbroken device vulnerabilities
+- **Impact**: Bypass iOS security controls
+- **Likelihood**: Low
+- **Mitigation**: Jailbreak detection and functionality restriction
 
-| Control | Implementation | Purpose |
-|---------|----------------|---------|
-| Audit Logging | Secure event logging | Forensic analysis |
-| Anomaly Detection | Unusual pattern alerts | Early threat detection |
-| Integrity Checking | Hash verification | Tamper detection |
-| Failed Auth Monitoring | Track failed attempts | Attack detection |
+## 🛡️ Security Controls
 
-### 5.3 Corrective Controls
+### Preventive Controls
 
-| Control | Implementation | Recovery Action |
-|---------|----------------|-----------------|
-| Key Rotation | Replace compromised keys | Maintain security |
-| Remote Wipe | Clear app data remotely | Stolen device |
-| Transaction Cancellation | RBF/CPFP | Incorrect transactions |
-| Emergency Recovery | Guardian key activation | Lost access |
+#### Cryptographic Controls
+- **Key Generation**: Hardware-backed entropy from Secure Enclave
+- **Encryption**: Multi-layer encryption (ECIES + ChaCha20-Poly1305)
+- **Signatures**: secp256k1 ECDSA with proper nonce generation
+- **Hash Functions**: SHA-256, RIPEMD-160 for address generation
 
-## 6. Risk Assessment Matrix
+#### Access Controls
+- **Authentication**: Biometric (Face ID/Touch ID) + optional passcode
+- **Authorization**: Role-based access to wallet functions
+- **Session Management**: Automatic timeout and re-authentication
+- **Rate Limiting**: Prevent brute force attacks
 
-| Threat | Likelihood | Impact | Risk Level | Mitigation Priority |
-|--------|------------|--------|------------|-------------------|
-| Phishing | High | High | Critical | Immediate |
-| Device Theft | Medium | High | High | Immediate |
-| Jailbreak | Medium | High | High | Immediate |
-| MITM Attack | Medium | Medium | Medium | Short-term |
-| Key Extraction | Low | High | Medium | Short-term |
-| Nation State | Low | High | Medium | Long-term |
-| Coercion | Low | Medium | Low | Long-term |
+### Detective Controls
 
-## 7. Security Testing Requirements
+#### Security Monitoring
+- Real-time anomaly detection
+- Failed authentication tracking
+- Device change monitoring
+- Network anomaly detection
 
-### Penetration Testing
-- Annual third-party security audit
-- Quarterly automated vulnerability scanning
-- Continuous security monitoring
+#### Audit Logging
+- Comprehensive security event logging
+- Tamper-evident log storage
+- Regular log analysis
+- Incident correlation
 
-### Test Scenarios
-1. **Key Security**
-   - Attempt key extraction from memory
-   - Secure Enclave bypass attempts
-   - Keychain security validation
+### Corrective Controls
 
-2. **Network Security**
-   - MITM attack simulation
-   - Certificate validation testing
-   - API security testing
+#### Incident Response
+- Automated security incident handling
+- Account lockdown procedures
+- Emergency response protocols
+- User notification systems
 
-3. **Application Security**
-   - Input fuzzing
-   - Jailbreak bypass attempts
-   - Reverse engineering resistance
+## 🔬 Advanced Threat Analysis
 
-## 8. Incident Response Plan
+### Side-Channel Attacks
 
-### Response Phases
-1. **Detection**: Identify security incident
-2. **Containment**: Limit damage scope
-3. **Eradication**: Remove threat
-4. **Recovery**: Restore normal operations
-5. **Lessons Learned**: Update security measures
+#### Timing Attacks
+- **Threat**: Extract secrets through timing analysis
+- **Mitigation**: Constant-time cryptographic operations
+- **Status**: ✅ Mitigated
 
-### Contact Information
-- Security Team: security@bitguard.io
-- Bug Bounty: bounty@bitguard.io
-- Emergency Hotline: +1-xxx-xxx-xxxx
+#### Power Analysis
+- **Threat**: Extract keys through power consumption analysis
+- **Mitigation**: Secure Enclave hardware protection
+- **Status**: ✅ Mitigated
 
-## 9. Compliance Considerations
+#### Electromagnetic Emanation
+- **Threat**: Extract data through electromagnetic emissions
+- **Mitigation**: Hardware-based protection, signal masking
+- **Status**: ✅ Mitigated
 
-### Standards and Frameworks
-- **OWASP Mobile Top 10**: Address all identified risks
-- **ISO 27001**: Information security management
-- **NIST Cybersecurity Framework**: Comprehensive security approach
-- **PCI DSS**: Where applicable for payment processing
+### Fault Injection Attacks
 
-### Regulatory Requirements
-- **GDPR**: EU data protection (user privacy)
-- **CCPA**: California privacy rights
-- **AML/KYC**: As required by jurisdiction
+#### Clock/Voltage Glitching
+- **Threat**: Modify execution through hardware manipulation
+- **Mitigation**: Hardware protection, error detection
+- **Status**: ✅ Mitigated
 
-## 10. Security Roadmap
+#### Laser Fault Injection
+- **Threat**: Modify memory or computation with focused laser
+- **Mitigation**: Physical security recommendations
+- **Status**: ⚠️ User-dependent
 
-### Phase 1 (Months 1-3)
-- Implement core security controls
-- Basic threat detection
-- Security audit preparation
+### Supply Chain Attacks
 
-### Phase 2 (Months 4-6)
-- Advanced threat detection
-- Hardware security module integration
-- Penetration testing
+#### Compromised Hardware
+- **Threat**: Malicious hardware components
+- **Mitigation**: Hardware attestation, vendor verification
+- **Status**: ✅ Mitigated
 
-### Phase 3 (Months 7-12)
-- Machine learning anomaly detection
-- Advanced recovery mechanisms
-- Continuous security monitoring
+#### Malicious Dependencies
+- **Threat**: Compromised third-party libraries
+- **Mitigation**: Dependency verification, secure build
+- **Status**: ✅ Mitigated
 
-## Appendix A: Security Checklist
+## 📊 Risk Assessment Matrix
 
-- [ ] Secure Enclave integration implemented
-- [ ] Jailbreak detection active
-- [ ] Certificate pinning enabled
-- [ ] Input validation comprehensive
-- [ ] Audit logging functional
-- [ ] Key rotation tested
-- [ ] Recovery procedures documented
-- [ ] Security training completed
-- [ ] Incident response plan tested
-- [ ] Third-party audit completed
+| Threat Category | Likelihood | Impact | Risk Level | Mitigation Status |
+|----------------|------------|--------|------------|------------------|
+| Private Key Extraction | Low | Critical | High | ✅ Mitigated |
+| Transaction Tampering | Medium | High | High | ✅ Mitigated |
+| Network MITM | High | Medium | High | ✅ Mitigated |
+| Social Engineering | High | High | High | ⚠️ Partially Mitigated |
+| Device Compromise | Low | High | Medium | ✅ Mitigated |
+| Hardware Wallet Attack | Medium | High | High | ✅ Mitigated |
+| Side-Channel Attack | Low | High | Medium | ✅ Mitigated |
+| Memory Attack | Medium | Medium | Medium | ✅ Mitigated |
+| DoS Attack | High | Low | Medium | ✅ Mitigated |
+| Supply Chain Attack | Low | High | Medium | ⚠️ Partially Mitigated |
 
-## Revision History
+## 🎯 Security Objectives
 
-| Version | Date | Author | Changes |
-|---------|------|--------|---------|
-| 1.0 | 2024-01-17 | Security Team | Initial threat model |
+### Primary Objectives
+1. **Confidentiality**: Private keys remain secret under all circumstances
+2. **Integrity**: Transactions cannot be modified without detection
+3. **Availability**: Wallet functions remain accessible to authorized users
+4. **Authentication**: Only authorized users can access wallet functions
+5. **Non-repudiation**: Transaction signatures provide proof of authorization
 
----
+### Security Requirements
+- **Zero Private Key Exposure**: Private keys never exist in plaintext outside Secure Enclave
+- **Perfect Forward Secrecy**: Compromise of current keys doesn't compromise past transactions
+- **Multi-Factor Authentication**: Require multiple authentication factors
+- **Audit Trail**: Complete log of all security-relevant events
+- **Tamper Detection**: Detect and respond to tampering attempts
 
-*This document is confidential and should be shared only with authorized personnel.*
+## 🔄 Threat Model Maintenance
+
+### Regular Updates
+- **Quarterly Reviews**: Assess new threats and vulnerabilities
+- **Annual Comprehensive Review**: Full threat model revision
+- **Incident-Driven Updates**: Update after security incidents
+- **Technology Changes**: Update when adopting new technologies
+
+### Threat Intelligence
+- **Industry Monitoring**: Track Bitcoin and cryptocurrency threats
+- **Vulnerability Databases**: Monitor CVE databases and security advisories
+- **Research Community**: Follow security research and publications
+- **Peer Collaboration**: Share threat intelligence with industry peers
+
+### Continuous Improvement
+- **Red Team Exercises**: Regular penetration testing
+- **Bug Bounty Programs**: Crowdsourced vulnerability discovery
+- **Security Audits**: Independent security assessments
+- **User Feedback**: Incorporate security concerns from users

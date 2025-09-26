@@ -29,7 +29,7 @@ public struct Wallet: Identifiable, Codable, Equatable {
         multisigConfig: MultisigConfiguration,
         network: BitcoinNetwork = .mainnet,
         createdAt: Date = Date(),
-        balance: Balance = .zero,
+        balance: Balance = Balance(total: Satoshi.zero, available: Satoshi.zero, pending: Satoshi.zero),
         addresses: [BitcoinAddress] = [],
         transactions: [Transaction] = [],
         metadata: WalletMetadata = WalletMetadata()
@@ -81,14 +81,14 @@ public struct MultisigConfiguration: Codable, Equatable {
     public let requiredSignatures: Int  // M
     public let totalCosigners: Int      // N
     public let cosigners: [WalletCosigner]
-    public let scriptType: BitcoinScriptType
+    public let scriptType: ScriptType
     public let derivationPath: DerivationPath
 
     public init(
         requiredSignatures: Int,
         totalCosigners: Int,
         cosigners: [WalletCosigner],
-        scriptType: BitcoinScriptType = .p2wsh,
+        scriptType: ScriptType = .p2wsh,
         derivationPath: DerivationPath = .default
     ) {
         self.requiredSignatures = requiredSignatures
@@ -188,54 +188,9 @@ public struct PublicKey: Codable, Equatable {
 
 // MARK: - Balance
 
-public struct Balance: Codable, Equatable {
-    public let confirmed: Satoshi
-    public let unconfirmed: Satoshi
-    public let immature: Satoshi
+// Balance is now defined in Balance.swift
 
-    public init(
-        confirmed: Satoshi = 0,
-        unconfirmed: Satoshi = 0,
-        immature: Satoshi = 0
-    ) {
-        self.confirmed = confirmed
-        self.unconfirmed = unconfirmed
-        self.immature = immature
-    }
-
-    public var total: Satoshi {
-        return confirmed + unconfirmed
-    }
-
-    public var available: Satoshi {
-        return confirmed
-    }
-
-    public static let zero = Balance()
-}
-
-// MARK: - Bitcoin Units
-
-public typealias Satoshi = Int64
-
-public extension Satoshi {
-    var btc: Decimal {
-        return Decimal(self) / 100_000_000
-    }
-
-    var mbtc: Decimal {
-        return Decimal(self) / 100_000
-    }
-
-    var usd: Decimal? {
-        // Would need real exchange rate
-        return nil
-    }
-
-    static func fromBTC(_ btc: Decimal) -> Satoshi {
-        return Satoshi(truncating: (btc * 100_000_000) as NSNumber)
-    }
-}
+// Satoshi is now defined in Balance.swift
 
 // MARK: - Bitcoin Network
 
@@ -269,21 +224,7 @@ public enum BitcoinNetwork: String, Codable, CaseIterable {
     }
 }
 
-// MARK: - Bitcoin Script Type
-
-public enum BitcoinScriptType: String, Codable, CaseIterable {
-    case p2wsh = "p2wsh"           // Native SegWit multisig
-    case p2shP2wsh = "p2sh-p2wsh"  // Nested SegWit
-    case p2tr = "p2tr"             // Taproot
-
-    public var displayName: String {
-        switch self {
-        case .p2wsh: return "Native SegWit"
-        case .p2shP2wsh: return "Nested SegWit"
-        case .p2tr: return "Taproot"
-        }
-    }
-}
+// ScriptType is now defined in Types.swift
 
 // MARK: - Derivation Path
 
